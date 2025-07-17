@@ -49,19 +49,19 @@ module tmds_encode(
      */
     reg[8:0] q_m_next = 0;
     reg[3:0] N1_q_m;
-	reg signed[4:0] N10_diff_q_m;
+    reg signed[4:0] N10_diff_q_m;
 
     reg[9:0] q_out_next = 0;
     reg signed[7:0] cnt_next = 0;
 
-	always @(posedge clk_pixel or negedge rstn) begin
-		if (!rstn) begin
+    always @(posedge clk_pixel or negedge rstn) begin
+       if (!rstn) begin
             DE_m <= 0;
             C0_m <= 0;
             C1_m <= 0;
             q_m <= 0;
             cnt <= 0;
-			q_out <= 0;
+            q_out <= 0;
             q_out_reg <= 0;
         end else begin
             if ( (N1(D) > 4) || (N1(D) == 4 & (D[0] == 0)) ) begin

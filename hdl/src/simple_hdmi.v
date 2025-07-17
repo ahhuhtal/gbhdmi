@@ -55,10 +55,10 @@ module simple_hdmi(
     );
 
     wire tmds_d0_ser;
-	OSER10 tmds_serdes_0 (
-		.Q(tmds_d0_ser),
-		.D0(tmds_d0[0]),
-		.D1(tmds_d0[1]),
+    OSER10 tmds_serdes_0 (
+        .Q(tmds_d0_ser),
+        .D0(tmds_d0[0]),
+        .D1(tmds_d0[1]),
         .D2(tmds_d0[2]),
         .D3(tmds_d0[3]),
         .D4(tmds_d0[4]),
@@ -68,16 +68,16 @@ module simple_hdmi(
         .D8(tmds_d0[8]),
         .D9(tmds_d0[9]),
 
-		.PCLK(clk_pixel),
-		.FCLK(clk_tmds_ddr),
-		.RESET(!rstn)
-	);
+        .PCLK(clk_pixel),
+        .FCLK(clk_tmds_ddr),
+        .RESET(!rstn)
+    );
 
     wire tmds_d1_ser;
-	OSER10 tmds_serdes_1 (
-		.Q(tmds_d1_ser),
-		.D0(tmds_d1[0]),
-		.D1(tmds_d1[1]),
+    OSER10 tmds_serdes_1 (
+        .Q(tmds_d1_ser),
+        .D0(tmds_d1[0]),
+        .D1(tmds_d1[1]),
         .D2(tmds_d1[2]),
         .D3(tmds_d1[3]),
         .D4(tmds_d1[4]),
@@ -87,16 +87,16 @@ module simple_hdmi(
         .D8(tmds_d1[8]),
         .D9(tmds_d1[9]),
 
-		.PCLK(clk_pixel),
-		.FCLK(clk_tmds_ddr),
-		.RESET(!rstn)
-	);
+        .PCLK(clk_pixel),
+        .FCLK(clk_tmds_ddr),
+        .RESET(!rstn)
+    );
 
     wire tmds_d2_ser;
-	OSER10 tmds_serdes_2 (
-		.Q(tmds_d2_ser),
-		.D0(tmds_d2[0]),
-		.D1(tmds_d2[1]),
+    OSER10 tmds_serdes_2 (
+        .Q(tmds_d2_ser),
+        .D0(tmds_d2[0]),
+        .D1(tmds_d2[1]),
         .D2(tmds_d2[2]),
         .D3(tmds_d2[3]),
         .D4(tmds_d2[4]),
@@ -106,34 +106,34 @@ module simple_hdmi(
         .D8(tmds_d2[8]),
         .D9(tmds_d2[9]),
 
-		.PCLK(clk_pixel),
-		.FCLK(clk_tmds_ddr),
-		.RESET(!rstn)
-	);
+        .PCLK(clk_pixel),
+        .FCLK(clk_tmds_ddr),
+        .RESET(!rstn)
+    );
 
 
-	ELVDS_OBUF tmds_clk_buf (
-		.I(clk_pixel),
-		.O(tmds_clk_p),
-		.OB(tmds_clk_n)
-	);
+    ELVDS_OBUF tmds_clk_buf (
+        .I(clk_pixel),
+        .O(tmds_clk_p),
+        .OB(tmds_clk_n)
+    );
 
-	ELVDS_OBUF tmds_d0_ser_buf (
-		.I(tmds_d0_ser),
-		.O(tmds_d0_p),
-		.OB(tmds_d0_n)
-	);
+    ELVDS_OBUF tmds_d0_ser_buf (
+       .I(tmds_d0_ser),
+       .O(tmds_d0_p),
+       .OB(tmds_d0_n)
+    );
 
-	ELVDS_OBUF tmds_d1_ser_buf (
-		.I(tmds_d1_ser),
-		.O(tmds_d1_p),
-		.OB(tmds_d1_n)
-	);
+    ELVDS_OBUF tmds_d1_ser_buf (
+       .I(tmds_d1_ser),
+       .O(tmds_d1_p),
+       .OB(tmds_d1_n)
+    );
 
-	ELVDS_OBUF tmds_d2_ser_buf (
-		.I(tmds_d2_ser),
-		.O(tmds_d2_p),
-		.OB(tmds_d2_n)
-	);
+    ELVDS_OBUF tmds_d2_ser_buf (
+       .I(tmds_d2_ser),
+       .O(tmds_d2_p),
+       .OB(tmds_d2_n)
+    );
 
 endmodule
