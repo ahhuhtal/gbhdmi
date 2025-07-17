@@ -93,6 +93,12 @@ module top(
     localparam Y_BACK = 20;
     localparam Y_TOTAL = Y_VIS + Y_FRONT + Y_SYNC + Y_BACK;
 
+    localparam GB_X = 160;
+    localparam GB_Y = 144;
+
+    localparam GB_DIV = 5;
+    localparam HORIZ_PAD = (X_VIS - GB_X * GB_DIV) / 2;
+
     reg[10:0] out_pixel_x = 0;
     reg[10:0] out_pixel_y = 0;
 
@@ -101,7 +107,7 @@ module top(
     reg[2:0] vid_addr_div_x = 0;
     reg[2:0] vid_addr_div_y = 0;
 
-    reg[3:0] vidmem[23039:0];
+    reg[3:0] vid_mem[23039:0];
 
     always @(posedge clk_pixel) begin
         if (!master_rstn) begin
@@ -141,8 +147,8 @@ module top(
                 vsync <= 1;
             end
 
-            if (out_pixel_x >= 240 && out_pixel_x < 1040) begin
-                if (vid_addr_div_x < 4) begin
+            if (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) begin
+                if (vid_addr_div_x < GB_DIV - 1) begin
                     vid_addr_div_x <= vid_addr_div_x + 3'd1;
                 end else begin
                     vid_addr_div_x <= 0;
@@ -157,22 +163,46 @@ module top(
                     vid_addr_div_y <= 0;
                     vid_addr_y <= 0;
                     vid_addr <= 0;
-                end else if (vid_addr_div_y < 4) begin
+                end else if (vid_addr_div_y < GB_DIV - 1) begin
                     vid_addr_div_y <= vid_addr_div_y + 3'd1;
                     vid_addr <= vid_addr_y;
                 end else begin
                     vid_addr_div_y <= 0;
-                    vid_addr_y <= vid_addr_y + 15'd160;
-                    vid_addr <= vid_addr_y + 15'd160;
+                    vid_addr_y <= vid_addr_y + GB_X;
+                    vid_addr <= vid_addr_y + GB_X;
                 end
             end
 
         end
     end
 
-    assign r_data = {vid_addr[4:0], 3'b000};
-    assign g_data = {vid_addr[9:5], 3'b000};
-    assign b_data = {vid_addr[14:10], 3'b000};
+    assign r_data = {vid_mem[vid_addr], 4'b0000};
+    assign g_data = {8'b0000};
+    assign b_data = {8'b0000};
 
     assign led[5:0] = {master_rstn, pll_locked, 3'b000};
+
+    reg [9:0] vid_fill_counter;
+    reg [14:0] vid_fill_addr;
+
+    always @(posedge clk_27) begin
+        if (!master_rstn) begin
+            vid_fill_addr <= 0;
+            vid_fill_counter <= 0;
+        end else begin
+            if (vid_fill_counter != 10'd1023) begin
+                vid_fill_counter <= vid_fill_counter + 10'd1;
+            end else begin
+                vid_fill_counter <= 0;
+
+                if (vid_fill_addr != 23039) begin
+                    vid_fill_addr <= vid_fill_addr + 15'd1;
+                end else begin
+                    vid_fill_addr <= 0;
+                end
+
+                vid_mem[vid_fill_addr] <= vid_mem[vid_fill_addr] + 4'd1;
+            end
+        end
+    end
 endmodule
