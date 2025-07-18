@@ -54,22 +54,27 @@ module top(
     reg hsync;
     reg vsync;
 
-    wire[7:0] r_data;
-    wire[7:0] g_data;
-    wire[7:0] b_data;
+    // one cycle delayed versions of the above signals
+    reg blank_r;
+    reg hsync_r;
+    reg vsync_r;
+
+    reg[7:0] r_data_r;
+    reg[7:0] g_data_r;
+    reg[7:0] b_data_r;
 
     simple_hdmi hdmi(
         .clk_tmds_ddr(clk_serdes),
         .clk_pixel(clk_pixel),
         .rstn(master_rstn),
 
-        .r_data(r_data),
-        .g_data(g_data),
-        .b_data(b_data),
+        .r_data(r_data_r),
+        .g_data(g_data_r),
+        .b_data(b_data_r),
 
-        .blank(blank),
-        .hsync(hsync),
-        .vsync(vsync),
+        .blank(blank_r),
+        .hsync(hsync_r),
+        .vsync(vsync_r),
 
         .tmds_clk_p(tmds_clk_p),
         .tmds_clk_n(tmds_clk_n),
@@ -173,24 +178,28 @@ module top(
                 end
             end
 
+            r_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {vid_mem[vid_addr], 4'b0000} : 8'b0;
+            g_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {vid_mem[vid_addr], 4'b0000} : 8'b0;
+            b_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {vid_mem[vid_addr], 4'b0000} : 8'b0;
+
+            blank_r <= blank;
+            hsync_r <= hsync;
+            vsync_r <= vsync;
         end
     end
-
-    assign r_data = {vid_mem[vid_addr], 4'b0000};
-    assign g_data = {8'b0000};
-    assign b_data = {8'b0000};
 
     assign led[5:0] = {master_rstn, pll_locked, 3'b000};
 
     reg [9:0] vid_fill_counter;
     reg [14:0] vid_fill_addr;
+    reg [31:0] random;
 
     always @(posedge clk_27) begin
         if (!master_rstn) begin
             vid_fill_addr <= 0;
             vid_fill_counter <= 0;
         end else begin
-            if (vid_fill_counter != 10'd1023) begin
+            if (vid_fill_counter != 10'd19) begin
                 vid_fill_counter <= vid_fill_counter + 10'd1;
             end else begin
                 vid_fill_counter <= 0;
@@ -201,7 +210,8 @@ module top(
                     vid_fill_addr <= 0;
                 end
 
-                vid_mem[vid_fill_addr] <= vid_mem[vid_fill_addr] + 4'd1;
+                random <= random * 5 + 1;
+                vid_mem[vid_fill_addr] <= vid_mem[vid_fill_addr] + random[31:28];
             end
         end
     end
