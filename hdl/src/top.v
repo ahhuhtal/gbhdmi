@@ -14,7 +14,13 @@ module top(
     output tmds_d1_p,
     output tmds_d1_n,
     output tmds_d2_p,
-    output tmds_d2_n
+    output tmds_d2_n,
+
+    /* GameBoy LCD data */
+    input [1:0] gb_data,
+    input gb_clk,
+    input gb_hsync,
+    input gb_vsync
 );
 
     wire clk_serdes;
@@ -114,6 +120,7 @@ module top(
 
     reg[3:0] vid_mem[23039:0];
 
+    /* Video generation from frame buffer */
     always @(posedge clk_pixel) begin
         if (!master_rstn) begin
             out_pixel_x <= 0;
@@ -178,9 +185,9 @@ module top(
                 end
             end
 
-            r_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {vid_mem[vid_addr], 4'b0000} : 8'b0;
-            g_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {vid_mem[vid_addr], 4'b0000} : 8'b0;
-            b_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {vid_mem[vid_addr], 4'b0000} : 8'b0;
+            r_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_mem[vid_addr], 4'b0000} : 8'd64;
+            g_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_mem[vid_addr], 4'b0000} : 8'd64;
+            b_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_mem[vid_addr], 4'b0000} : 8'd64;
 
             blank_r <= blank;
             hsync_r <= hsync;
@@ -190,28 +197,70 @@ module top(
 
     assign led[5:0] = {master_rstn, pll_locked, 3'b000};
 
-    reg [9:0] vid_fill_counter;
-    reg [14:0] vid_fill_addr;
-    reg [31:0] random;
+
+    /* GameBoy LCD data decoding */
+
+    /* metastability synchronization */
+    reg gb_clk_s;
+    reg [1:0] gb_data_s;
+    reg gb_hsync_s;
+    reg gb_vsync_s;
+
+    /* Edge detection */
+    reg gb_clk_s_prev;
+    reg gb_hsync_s_prev;
+    reg gb_vsync_s_prev;
+
+    /* Color fade register */
+    reg [5:0] fade_temp;
+
+    reg [14:0] vid_gb_addr;
+    reg frame_even_odd;
 
     always @(posedge clk_27) begin
         if (!master_rstn) begin
-            vid_fill_addr <= 0;
-            vid_fill_counter <= 0;
+            vid_gb_addr <= 0;
+
+            gb_clk_s <= 0;
+            gb_data_s <= 0;
+            gb_hsync_s <= 0;
+            gb_vsync_s <= 0;
+
+            gb_clk_s_prev <= 0;
+            gb_hsync_s_prev <= 0;
+            gb_vsync_s_prev <= 0;
+
+            frame_even_odd <= 0;
         end else begin
-            if (vid_fill_counter != 10'd19) begin
-                vid_fill_counter <= vid_fill_counter + 10'd1;
-            end else begin
-                vid_fill_counter <= 0;
+            gb_clk_s <= gb_clk;
+            gb_data_s <= gb_data;
+            gb_hsync_s <= gb_hsync;
+            gb_vsync_s <= gb_vsync;
 
-                if (vid_fill_addr != 23039) begin
-                    vid_fill_addr <= vid_fill_addr + 15'd1;
+            gb_clk_s_prev <= gb_clk_s;
+            gb_hsync_s_prev <= gb_hsync_s;
+            gb_vsync_s_prev <= gb_vsync_s;
+
+            if ( ((gb_clk_s == 0) && (gb_clk_s_prev == 1) && (gb_hsync_s == 0)) ||
+                 ((gb_hsync_s == 0) && (gb_hsync_s_prev == 1)) ) begin
+                // falling clock edge or falling hsync edge
+
+                if (frame_even_odd) begin
+                    fade_temp = (3 * vid_mem[vid_gb_addr] + 5 * {gb_data_s, 2'b00}) >> 3;
                 end else begin
-                    vid_fill_addr <= 0;
+                    fade_temp = (3 * vid_mem[vid_gb_addr] + 5 * {gb_data_s, 2'b00} + 4) >> 3;
                 end
+                vid_mem[vid_gb_addr] <= fade_temp[3:0];
 
-                random <= random * 5 + 1;
-                vid_mem[vid_fill_addr] <= vid_mem[vid_fill_addr] + random[31:28];
+                if (vid_gb_addr != 23039) begin
+                    vid_gb_addr <= vid_gb_addr + 15'd1;
+                end
+            end
+
+            if ((gb_vsync_s == 1) && (gb_vsync_s_prev == 0)) begin
+                // rising vsync edge
+                vid_gb_addr <= 0; // reset address on vsync
+                frame_even_odd <= ~frame_even_odd; // toggle frame even/odd
             end
         end
     end
