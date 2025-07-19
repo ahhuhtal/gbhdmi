@@ -118,7 +118,11 @@ module top(
     reg[2:0] vid_addr_div_x = 0;
     reg[2:0] vid_addr_div_y = 0;
 
-    reg[3:0] vid_mem[23039:0];
+    /* CDC synchronized GB video memory pointer */
+    reg[1:0] gb_mem_pointer_s;
+
+    /* Temporary register for video data lookup */
+    reg[3:0] vid_result;
 
     /* Video generation from frame buffer */
     always @(posedge clk_pixel) begin
@@ -129,6 +133,7 @@ module top(
             vid_addr <= 0;
             vid_addr_div_x <= 0;
             vid_addr_div_y <= 0;
+            gb_mem_pointer_s <= 0;
         end else begin
             if (out_pixel_x < X_TOTAL - 1) begin
                 out_pixel_x <= out_pixel_x + 11'd1;
@@ -138,6 +143,8 @@ module top(
                     out_pixel_y <= out_pixel_y + 11'd1;
                 end else begin
                     out_pixel_y <= 0;
+
+                    gb_mem_pointer_s <= gb_mem_pointer;
                 end
             end
 
@@ -185,9 +192,26 @@ module top(
                 end
             end
 
-            r_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_mem[vid_addr], 4'b0000} : 8'd64;
-            g_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_mem[vid_addr], 4'b0000} : 8'd64;
-            b_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_mem[vid_addr], 4'b0000} : 8'd64;
+            // read from the last written buffer
+            case (gb_mem_pointer_s)
+                0: begin
+                    vid_result = gb_vid_mem_3[vid_addr];
+                end
+                1: begin
+                    vid_result = gb_vid_mem_0[vid_addr];
+                end
+                3: begin
+                    vid_result = gb_vid_mem_1[vid_addr];
+                end
+                default: begin
+                    // should never happen
+                    vid_result = 4'b0000;
+                end
+            endcase
+
+            r_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_result, 4'b0000} : 8'd64;
+            g_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_result, 4'b0000} : 8'd64;
+            b_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_result, 4'b0000} : 8'd64;
 
             blank_r <= blank;
             hsync_r <= hsync;
@@ -200,27 +224,30 @@ module top(
 
     /* GameBoy LCD data decoding */
 
-    /* metastability synchronization */
+    /* Metastability synchronization */
     reg gb_clk_s;
     reg [1:0] gb_data_s;
     reg gb_hsync_s;
     reg gb_vsync_s;
 
-    /* Edge detection */
+    /* Edge detection registers */
     reg gb_clk_s_prev;
     reg gb_hsync_s_prev;
     reg gb_vsync_s_prev;
 
-    /* Color fade register */
-    reg [5:0] fade_temp;
+    /* GB video data buffers */
+    reg[3:0] gb_vid_mem_0[23039:0];
+    reg[3:0] gb_vid_mem_1[23039:0];
+    reg[3:0] gb_vid_mem_3[23039:0];
 
-    reg [14:0] vid_gb_addr;
-    reg frame_even_odd;
+    /* Which of the above buffers is currently being written to. Gray coded, 3 values: 0, 1, 3 */
+    reg[1:0] gb_mem_pointer;
+
+    /* Next video memory address to write to */
+    reg [14:0] gb_vid_addr;
 
     always @(posedge clk_27) begin
         if (!master_rstn) begin
-            vid_gb_addr <= 0;
-
             gb_clk_s <= 0;
             gb_data_s <= 0;
             gb_hsync_s <= 0;
@@ -230,7 +257,8 @@ module top(
             gb_hsync_s_prev <= 0;
             gb_vsync_s_prev <= 0;
 
-            frame_even_odd <= 0;
+            gb_vid_addr <= 0;
+            gb_mem_pointer <= 0;
         end else begin
             gb_clk_s <= gb_clk;
             gb_data_s <= gb_data;
@@ -245,22 +273,46 @@ module top(
                  ((gb_hsync_s == 0) && (gb_hsync_s_prev == 1)) ) begin
                 // falling clock edge or falling hsync edge
 
-                if (frame_even_odd) begin
-                    fade_temp = (3 * vid_mem[vid_gb_addr] + 5 * {gb_data_s, 2'b00}) >> 3;
-                end else begin
-                    fade_temp = (3 * vid_mem[vid_gb_addr] + 5 * {gb_data_s, 2'b00} + 4) >> 3;
-                end
-                vid_mem[vid_gb_addr] <= fade_temp[3:0];
+                // store new pixel value
+                case (gb_mem_pointer)
+                    0: begin
+                        gb_vid_mem_0[gb_vid_addr] <= {gb_data_s, 2'b00};
+                    end
+                    1: begin
+                        gb_vid_mem_1[gb_vid_addr] <= {gb_data_s, 2'b00};
+                    end
+                    3: begin
+                        gb_vid_mem_3[gb_vid_addr] <= {gb_data_s, 2'b00};
+                    end
+                    default: begin
+                        // should never happen
+                    end
+                endcase
 
-                if (vid_gb_addr != 23039) begin
-                    vid_gb_addr <= vid_gb_addr + 15'd1;
+                if (gb_vid_addr != 23039) begin
+                    gb_vid_addr <= gb_vid_addr + 15'd1;
                 end
             end
 
             if ((gb_vsync_s == 1) && (gb_vsync_s_prev == 0)) begin
                 // rising vsync edge
-                vid_gb_addr <= 0; // reset address on vsync
-                frame_even_odd <= ~frame_even_odd; // toggle frame even/odd
+                gb_vid_addr <= 0; // reset address on vsync
+
+                // switch to the next buffer (gray coded, three values)
+                case (gb_mem_pointer)
+                    0: begin
+                        gb_mem_pointer <= 1;
+                    end
+                    1: begin
+                        gb_mem_pointer <= 3;
+                    end
+                    3: begin
+                        gb_mem_pointer <= 0;
+                    end
+                    default: begin
+                        gb_mem_pointer <= 0; // should never happen, reset to first buffer
+                    end
+                endcase
             end
         end
     end
