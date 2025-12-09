@@ -1,0 +1,40 @@
+# GameBoy LCD connector relevant pins (and colors in my breakout)
+
+Pin 12 - Vsync          - White
+Pin 14 - Pixel clock    - Gray
+Pin 15 - Data 0         - Blue
+Pin 16 - Data 1         - Violet
+Pin 17 - Hsync          - Brown
+Pin 21 - GND            - Black
+
+
+# Dividers for level shifting
+
+Division from 5V to 1.8V
+=> 1.8V = R2 / (R1 + R2) * 5V
+=> R2 / (R1 + R2) = 0.36
+=> R2 = 0.36 (R1 + R2)
+=> (1 - 0.36) R2 = 0.36 R1
+=> R1 = 0.64 / 0.36 R2
+
+Preferred impedance of divider: 130 ohm
+=> 1/(1/R1 + 1/R2) = 130 ohm
+=> 1/R1 + 1/R2 = 1/130 S
+
+=> 0.36 / 0.64 * 1/R2 + 1/R2 = 1/130 S
+=> (0.5625+1)/R2 = 1/130 S
+=> 1/130 S * R2 = 1.5625
+=> R2 = 1.5625 * 130 ohm ~= 203 ohm
+
+=> R1 = 0.64 / 0.36 R1 ~= 361 ohm
+
+# GB video pins on Tang Nano 9k
+
+GB signals after level shifting are connected to the Tang Nano 9k pins as follows:
+
+Data 0      - FPGA pin 79 - Pin 9 on J6
+Data 1      - FPGA pin 80 - Pin 8 on J6
+Hsync       - FPGA pin 81 - Pin 7 on J6
+Pixel clock - FPGA pin 82 - Pin 6 on J6
+Vsync       - FPGA pin 83 - Pin 5 on J6
+GND                       - Pin 23 on J6

@@ -124,6 +124,37 @@ module top(
     /* Temporary register for video data lookup */
     reg[3:0] vid_result;
 
+    /* Temporary registers for RGB data */
+    reg[7:0] r_result;
+    reg[7:0] g_result;
+    reg[7:0] b_result;
+
+    /* Display a small indicator in the top left */
+    /*
+     * #######    ####    ####    ######       #####     ##     ##  #######    ####     ###   #### 
+     * #########  #####  #####   ########     ##   ##    ##     ##  #########  #####  #####    ##  
+     * ##     ##  ##  ####  ##  ##            ##   ##    ##     ##  ##     ##  ##  ####  ##    ##
+     * ##     ##  ##   ##   ##  ##   #####       ###     #########  ##     ##  ##   ##   ##    ##     ###     #
+     * ##     ##  ##        ##  ##   #####      ##       #########  ##     ##  ##        ##    ##    #   #   ##
+     * ##     ##  ##        ##  ##      ##     ##        ##     ##  ##     ##  ##        ##    ##    #   #    #
+     * #########  ##        ##   ########     #######    ##     ##  #########  ##        ##    ##    #   #    #
+     * #######    ##        ##    ######      #######    ##     ##  #######    ##        ##   ####    ###  # ###
+     */
+    reg[0:127] logo[0:7];
+    initial begin
+        logo[0] <= 128'b111111100001111000011110000111111000000011111000001100000110011111110000111100000111000111100000000000000;
+        logo[1] <= 128'b111111111001111100111110001111111100000110001100001100000110011111111100111110011111000011000000000000000;
+        logo[2] <= 128'b110000011001100111100110011000000000000110001100001100000110011000001100110011110011000011000000000000000;
+        logo[3] <= 128'b110000011001100011000110011000111110000000111000001111111110011000001100110001100011000011000001110000010;
+        logo[4] <= 128'b110000011001100000000110011000111110000001100000001111111110011000001100110000000011000011000010001000110;
+        logo[5] <= 128'b110000011001100000000110011000000110000011000000001100000110011000001100110000000011000011000010001000010;
+        logo[6] <= 128'b111111111001100000000110001111111100000111111100001100000110011111111100110000000011000011000010001000010;
+        logo[7] <= 128'b111111100001100000000110000111111000000111111100001100000110011111110000110000000011000111100001110010111;
+    end
+
+    /* Pixel lookup value of the logo */
+    reg logo_lookup;
+
     /* Video generation from frame buffer */
     always @(posedge clk_pixel) begin
         if (!master_rstn) begin
@@ -195,13 +226,13 @@ module top(
             // read from the last written buffer
             case (gb_mem_pointer_s)
                 0: begin
-                    vid_result = gb_vid_mem_3[vid_addr];
+                    vid_result = ~gb_vid_mem_3[vid_addr];
                 end
                 1: begin
-                    vid_result = gb_vid_mem_0[vid_addr];
+                    vid_result = ~gb_vid_mem_0[vid_addr];
                 end
                 3: begin
-                    vid_result = gb_vid_mem_1[vid_addr];
+                    vid_result = ~gb_vid_mem_1[vid_addr];
                 end
                 default: begin
                     // should never happen
@@ -209,9 +240,33 @@ module top(
                 end
             endcase
 
-            r_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_result, 4'b0000} : 8'd64;
-            g_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_result, 4'b0000} : 8'd64;
-            b_data_r <= (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) ? {~vid_result, 4'b0000} : 8'd64;
+            /* Calculate the RGB value of this pixel */
+
+            // Default background color
+            r_result = 8'd64;
+            g_result = 8'd64;
+            b_result = 8'd64;
+
+            // GB video area
+            if (out_pixel_x >= HORIZ_PAD && out_pixel_x < X_VIS - HORIZ_PAD) begin
+                r_result = {vid_result, 4'b0000};
+                g_result = {vid_result, 4'b0000};
+                b_result = {vid_result, 4'b0000};
+            end
+
+            // Top left logo area
+            if (out_pixel_x < 128 && out_pixel_y < 8) begin
+                /* Calculate logo lookup value, with logo tiled all over the screen */
+                logo_lookup = logo[out_pixel_y % 8][127 - (out_pixel_x % 128)];
+
+                r_result = logo_lookup ? 8'd255 : 8'd64;
+                g_result = logo_lookup ? 8'd255 : 8'd64;
+                b_result = logo_lookup ? 8'd255 : 8'd64;
+            end
+
+            r_data_r <= r_result;
+            g_data_r <= g_result;
+            b_data_r <= b_result;
 
             blank_r <= blank;
             hsync_r <= hsync;
